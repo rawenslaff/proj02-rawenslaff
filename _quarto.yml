@@ -20,7 +20,7 @@ website:
         - text: "Data Management"
           href: data_management_v2.qmd
         - text: "Presentation"
-          href: presentation.qmd
+          href: presentation2.qmd
 
 format:
   html:
@@ -32,7 +32,6 @@ format:
 
 execute:
   freeze: true # re-render only when source changes
-  echo: false
   warning: false
   message: false
 

@@ -1,3 +1,6 @@
 ---
 title: "Project 2 - rawenslaff"
 ---
+
+**Research question**: Has the financial value of a bachelor's degree changed over time, and how does that change differ by race and gender?
+
