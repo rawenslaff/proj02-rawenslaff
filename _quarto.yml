@@ -1,0 +1,30 @@
+project:
+  type: website
+  output-dir: docs
+
+website:
+  title: "Project 2: The Value of a Bachelor's Degree"
+  navbar:
+    background: primary
+    search: true
+    left:
+      - href: index.qmd
+        text: "Data Management"
+      - data_management_v2.qmd
+      - text: "Presentation"
+        menu:
+          - presentation2.qmd
+    right:
+      - icon: github
+        href: https://github.com/rawenslaff
+
+format:
+  html:
+    theme:
+      - superhero
+      - brand
+    css: styles.css
+    toc: true
+
+
+
