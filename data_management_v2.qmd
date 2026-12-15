@@ -1,0 +1,227 @@
+---
+title: "Project 2: Data Management"
+author: "Rafael Wenslaff"
+date: 12/15/26
+format: html
+execute:
+  warning: false
+  message: false
+---
+
+## Notes
+
+**Year** academic year mapped to ending calendar year (e.g., 2023-24 becomes 2024)
+
+**Race** includes White, Black, Asian, and Hispanic (any race)
+
+**Gender** includes Male/Female 
+
+  - Not all Year-Race-Gender keys have enough data
+  
+**Tuition** uses current dollar tuition and required fees for all institutions
+
+## Packages
+
+```{r}
+library(tidyverse)
+library(readxl)
+```
+
+## Import
+
+```{r}
+attainment_raw <- read_excel("data/hst_attain02.xlsx", col_names = FALSE)
+earnings_raw <- read_excel("data/hst_attain03.xlsx", col_names = FALSE)
+tuition_raw <- read_excel("data/tabn330.10.xlsx", col_names = FALSE)
+```
+
+## Educational attainment (Table A-2)
+
+```{r}
+extract_attainment <- function(data, first_row, last_row, race, first_col) {
+  data %>%
+    slice(first_row:last_row) %>%
+    mutate(
+      year = as.integer(as.numeric(unlist(.[[1]]))),
+      male = as.numeric(unlist(.[[first_col + 1]])),
+      female = as.numeric(unlist(.[[first_col + 2]]))
+    ) %>%
+    select(year, male, female) %>%
+    filter(!is.na(year)) %>%
+    pivot_longer(
+      cols = c(male, female),
+      names_to = "gender",
+      values_to = "percent"
+    ) %>%
+    mutate(race = race)
+}
+
+white_high_school <- extract_attainment(attainment_raw, 7, 75, "White", 5)
+white_bachelors <- extract_attainment(attainment_raw, 77, 145, "White", 5)
+
+black_high_school <- extract_attainment(attainment_raw, 7, 75, "Black", 11)
+black_bachelors <- extract_attainment(attainment_raw, 77, 145, "Black", 11)
+
+asian_high_school <- extract_attainment(attainment_raw, 7, 75, "Asian", 14)
+asian_bachelors <- extract_attainment(attainment_raw, 77, 145, "Asian", 14)
+
+hispanic_high_school <- extract_attainment(attainment_raw, 7, 75, "Hispanic", 17)
+hispanic_bachelors <- extract_attainment(attainment_raw, 77, 145, "Hispanic", 17)
+
+high_school_long <- bind_rows(
+  white_high_school,
+  black_high_school,
+  asian_high_school,
+  hispanic_high_school
+) %>%
+  rename(percent_high_school_or_more = percent)
+
+bachelors_long <- bind_rows(
+  white_bachelors,
+  black_bachelors,
+  asian_bachelors,
+  hispanic_bachelors
+) %>%
+  rename(percent_bachelors_or_more = percent)
+
+attainment <- high_school_long %>%
+  inner_join(
+    bachelors_long,
+    by = c("year", "race", "gender")
+  ) %>%
+  mutate(
+    percent_hs_or_more_below_bachelors =
+      percent_high_school_or_more - percent_bachelors_or_more
+  )
+```
+
+## Mean annual earnings (Table A-3)
+
+```{r}
+extract_earnings_group <- function(data, group_label, race, gender) {
+  heading_row <- which(data[[1]] == group_label)
+
+  rows_after_heading <- (heading_row + 1):nrow(data)
+
+  next_heading <- rows_after_heading[
+    is.na(as.numeric(as.character(data[[1]][rows_after_heading])))
+  ][1]
+
+  group_rows <- (heading_row + 1):(next_heading - 1)
+
+  year_values <- as.numeric(as.character(data[[1]][group_rows]))
+
+  tibble(
+    year = as.integer(round(year_values)),
+    high_school_earnings = as.numeric(data[[9]][group_rows]),
+    bachelors_earnings = as.numeric(data[[15]][group_rows]),
+    race = race,
+    gender = gender
+  ) %>%
+    filter(!is.na(year))
+}
+
+earnings <- bind_rows(
+  extract_earnings_group(earnings_raw, "White Alone, Male", "White", "male"),
+  extract_earnings_group(earnings_raw, "White Alone, Female", "White", "female"),
+  extract_earnings_group(earnings_raw, "Black Alone, Male", "Black", "male"),
+  extract_earnings_group(earnings_raw, "Black Alone, Female", "Black", "female"),
+  extract_earnings_group(earnings_raw, "Asian Alone, Male", "Asian", "male"),
+  extract_earnings_group(earnings_raw, "Asian Alone, Female", "Asian", "female"),
+  extract_earnings_group(earnings_raw, "Hispanic (any race), Male", "Hispanic", "male"),
+  extract_earnings_group(earnings_raw, "Hispanic (any race), Female", "Hispanic", "female")
+)
+
+earnings %>%
+  count(year, race, gender) %>%
+  filter(n > 1)
+```
+
+## Tuition (Table 330.10)
+
+```{r}
+tuition <- tuition_raw %>%
+  slice(7:63) %>%
+  mutate(
+    academic_year = as.character(.[[1]]),
+    tuition_cost = as.character(.[[5]])
+  ) %>%
+  filter(!is.na(academic_year)) %>%
+  mutate(
+    year = as.integer(str_extract(academic_year, "\\d{4}")) + 1,
+    tuition_cost = as.numeric(str_remove_all(tuition_cost, "[$,]"))
+  ) %>%
+  filter(!is.na(year), !is.na(tuition_cost)) %>%
+  select(year, tuition_cost) %>%
+  distinct(year, .keep_all = TRUE)
+```
+
+## Inflation adjustment (2024)
+
+```{r}
+cpi <- read_csv(
+  "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCNS",
+  show_col_types = FALSE
+) %>%
+  rename(cpi = CPIAUCNS) %>%
+  mutate(
+    year = as.integer(format(as.Date(observation_date), "%Y"))
+  ) %>%
+  group_by(year) %>%
+  summarise(cpi = mean(cpi, na.rm = TRUE))
+
+cpi_2024 <- cpi %>%
+  filter(year == 2024) %>%
+  pull(cpi)
+```
+
+## Join
+
+```{r}
+final_data <- attainment %>%
+  left_join(
+    earnings,
+    by = c("year", "race", "gender")
+  ) %>%
+  left_join(
+    tuition,
+    by = "year"
+  ) %>%
+  left_join(
+    cpi,
+    by = "year"
+  ) %>%
+  mutate(
+    bachelors_earnings_2024 = bachelors_earnings * cpi_2024 / cpi,
+    high_school_earnings_2024 = high_school_earnings * cpi_2024 / cpi,
+    tuition_cost_2024 = tuition_cost * cpi_2024 / cpi,
+    earnings_premium = bachelors_earnings - high_school_earnings,
+    earnings_premium_2024 = bachelors_earnings_2024 - high_school_earnings_2024,
+    percentage_premium = (earnings_premium / high_school_earnings) * 100
+  ) %>%
+  select(
+    year,
+    race,
+    gender,
+    percent_high_school_or_more,
+    percent_bachelors_or_more,
+    percent_hs_or_more_below_bachelors,
+    high_school_earnings,
+    bachelors_earnings,
+    earnings_premium,
+    percentage_premium,
+    tuition_cost,
+    high_school_earnings_2024,
+    bachelors_earnings_2024,
+    earnings_premium_2024,
+    tuition_cost_2024
+  ) %>%
+  arrange(year, race, gender)
+```
+
+## Export
+
+```{r}
+glimpse(final_data)
+write.csv(final_data, "data/final_data2.csv", row.names = FALSE)
+```

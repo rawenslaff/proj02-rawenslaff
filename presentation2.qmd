@@ -1,0 +1,174 @@
+---
+title: "Project 2: The Value of a Bachelor's Degree"
+author: "Rafael Wenslaff"
+date: 12/15/26
+format: html
+execute:
+  warning: false
+  message: false
+---
+
+```{r}
+library(tidyverse)
+library(tidymodels)
+library(scales)
+```
+
+## The Problem
+
+College enrollment and degree attainment in the United States have increased over the past several decades. However, with this increase also comes an increase in the cost of said enrollment. This raises questions about whether a college degree provides a clear economic benefit or if the financial burden of attending college has made it more of a gamble.
+
+**Research question**: Has the financial value of a bachelor's degree changed over time, and how does that change differ by race and gender?
+
+## Data and approach
+
+Sources:
+
+- U.S. Census Bureau educational attainment data (Table A-2).
+
+- U.S. Census Bureau earnings data (Table A-3).
+
+- NCES undergraduate tuition and required fees (Table 330.10).
+
+Main measure is the earnings premium:
+
+$$
+\text{Earnings Premium} =
+\text{Bachelor's Earnings} - \text{High School Earnings}
+$$
+
+Earnings are adjusted for inflation to 2024 dollars. Percentage premium is also calculated to compare relative earnings advantage between groups.
+
+## Data Prep
+```{r}
+final_data <- read_csv("data/final_data2.csv") %>%
+  filter(
+    race != "Asian",
+    year >= 1975
+  )
+
+lagged_data <- final_data %>%
+  group_by(race, gender) %>%
+  mutate(lagged_premium = lag(earnings_premium_2024)) %>%
+  filter(!is.na(lagged_premium)) %>%
+  arrange(race, gender, year) 
+```
+
+## College costs vs. Earnings advantage
+
+How have college costs changed relative to the additional earnings associated with a bachelor's degree?
+
+```{r}
+comparison_data <- final_data %>%
+  group_by(year) %>%
+  summarise(
+    tuition = first(tuition_cost_2024),
+    earnings_premium = mean(earnings_premium_2024, na.rm = TRUE),
+  ) %>%
+  pivot_longer(
+    cols = c(tuition, earnings_premium),
+    names_to = "measure",
+    values_to = "amount"
+  )
+
+comparison_data %>%
+  ggplot(aes(x = year, y = amount, color = measure)) +
+  geom_line(size = 1) +
+  scale_color_manual(
+    values = c(
+      tuition = "#E69F00",
+      earnings_premium = "#0072B2"
+    ), 
+    labels = c(
+      tuition = "Tuition and required fees",
+      earnings_premium = "Annual bachelor's earnings premium"
+    )
+  ) +
+  labs(
+    title = "College costs compared to bachelor's earnings premium",
+    subtitle = "Annual values ($) adjusted to 2024 dollars",
+    x = "Year",
+    y = "Amount ($)",
+    color = NULL
+  ) +
+  scale_y_continuous(labels = label_dollar()) +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
+
+
+## How Bachelors' earnings premium changed
+
+```{r}
+final_data %>% 
+  ggplot(aes(x = year, y = earnings_premium_2024, color = gender)) +
+  geom_line(size = 1) +
+  facet_wrap(~ race, scales = "free_y") +
+  scale_y_continuous(labels = label_dollar()) +
+  labs(
+    title = "Annual earnings premium associated with a bachelor's degree",
+    subtitle = "Bachelor's degree earnings - high school graduate earnings, in 2024 dollars",
+    x = "Year",
+    y = "Earnings premium ($)",
+    color = "Gender",
+  ) +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
+
+## Lag Models
+
+A lag model is fitted for each race/gender group. The model estimates the yearly trend in the inflation-adjusted earnings premium while accounting for the previous year's premium.
+
+```{r}
+lag_models <- lagged_data %>%
+  group_by(race, gender) %>%
+  group_modify(~ {
+    model <- lm(
+      earnings_premium_2024 ~ year + lagged_premium,
+      data = .x
+    )
+    tidy(model)
+  })
+
+year_effects <- lag_models %>%
+  filter(term == "year") %>%
+  select(race, gender, estimate, std.error, p.value)
+
+year_effects
+```
+
+## Estimated annual trend by race and gender
+
+Positive values indicate an increasing premium; negative values indicate a decreasing premium.
+
+```{r}
+year_effects %>% 
+  ggplot(aes(x = interaction(race, gender), y = estimate, color = gender)) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  geom_point(size = 3) +
+  labs(
+    title = "Estimated yearly change in bachelor's earnings premium",
+    subtitle = "Lag model estimates, controlling for the previous year's premium",
+    x = "Race and gender",
+    y = "Estimated change per year (2024 dollars)",
+    color = "Gender"
+  ) +
+  scale_y_continuous(labels = label_dollar()) +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
+
+## Recommendation
+
+To my surprise, the margin for the bachelor's earnings premium was positive for all demographics and generally increased overtime. However, cost of attending college has still risen substantially, making higher education less accessible despite the positive earnings premium.
+
+Consider the distinction between the financial benefits of earning a bachelor's degree and the affordability of obtaining one. Institutions and policymakers should consider both earnings differences across demographic groups and rising college costs when evaluating affordability and directing financial support.
+
+## Limitations
+
+- Annual mean earnings ≠ lifetime earnings
+
+- Analysis does not account for student debt, time spent in college, or individual college costs
+
+- Differences in occupations and other factors may influence earnings
