@@ -31,7 +31,7 @@ format:
 
 
 execute:
-  freeze: true # re-render only when source changes
+  freeze: true # re-render only when source change
   warning: false
   message: false
 

@@ -1,0 +1,212 @@
+[
+  {
+    "objectID": "index.html",
+    "href": "index.html",
+    "title": "Project 2 - rawenslaff",
+    "section": "",
+    "text": "Research question: Has the financial value of a bachelor’s degree changed over time, and how does that change differ by race and gender?"
+  },
+  {
+    "objectID": "data_management_v2.html",
+    "href": "data_management_v2.html",
+    "title": "Project 2: Data Management",
+    "section": "",
+    "text": "Year academic year mapped to ending calendar year (e.g., 2023-24 becomes 2024)\nRace includes White, Black, Asian, and Hispanic (any race)\nGender includes Male/Female\n\nNot all Year-Race-Gender keys have enough data\n\nTuition uses current dollar tuition and required fees for all institutions"
+  },
+  {
+    "objectID": "data_management_v2.html#notes",
+    "href": "data_management_v2.html#notes",
+    "title": "Project 2: Data Management",
+    "section": "",
+    "text": "Year academic year mapped to ending calendar year (e.g., 2023-24 becomes 2024)\nRace includes White, Black, Asian, and Hispanic (any race)\nGender includes Male/Female\n\nNot all Year-Race-Gender keys have enough data\n\nTuition uses current dollar tuition and required fees for all institutions"
+  },
+  {
+    "objectID": "data_management_v2.html#packages",
+    "href": "data_management_v2.html#packages",
+    "title": "Project 2: Data Management",
+    "section": "Packages",
+    "text": "Packages\n\nlibrary(tidyverse)\nlibrary(readxl)"
+  },
+  {
+    "objectID": "data_management_v2.html#import",
+    "href": "data_management_v2.html#import",
+    "title": "Project 2: Data Management",
+    "section": "Import",
+    "text": "Import\n\nattainment_raw &lt;- read_excel(\"data/hst_attain02.xlsx\", col_names = FALSE)\nearnings_raw &lt;- read_excel(\"data/hst_attain03.xlsx\", col_names = FALSE)\ntuition_raw &lt;- read_excel(\"data/tabn330.10.xlsx\", col_names = FALSE)"
+  },
+  {
+    "objectID": "data_management_v2.html#educational-attainment-table-a-2",
+    "href": "data_management_v2.html#educational-attainment-table-a-2",
+    "title": "Project 2: Data Management",
+    "section": "Educational attainment (Table A-2)",
+    "text": "Educational attainment (Table A-2)\n\nextract_attainment &lt;- function(data, first_row, last_row, race, first_col) {\n  data %&gt;%\n    slice(first_row:last_row) %&gt;%\n    mutate(\n      year = as.integer(as.numeric(unlist(.[[1]]))),\n      male = as.numeric(unlist(.[[first_col + 1]])),\n      female = as.numeric(unlist(.[[first_col + 2]]))\n    ) %&gt;%\n    select(year, male, female) %&gt;%\n    filter(!is.na(year)) %&gt;%\n    pivot_longer(\n      cols = c(male, female),\n      names_to = \"gender\",\n      values_to = \"percent\"\n    ) %&gt;%\n    mutate(race = race)\n}\n\nwhite_high_school &lt;- extract_attainment(attainment_raw, 7, 75, \"White\", 5)\nwhite_bachelors &lt;- extract_attainment(attainment_raw, 77, 145, \"White\", 5)\n\nblack_high_school &lt;- extract_attainment(attainment_raw, 7, 75, \"Black\", 11)\nblack_bachelors &lt;- extract_attainment(attainment_raw, 77, 145, \"Black\", 11)\n\nasian_high_school &lt;- extract_attainment(attainment_raw, 7, 75, \"Asian\", 14)\nasian_bachelors &lt;- extract_attainment(attainment_raw, 77, 145, \"Asian\", 14)\n\nhispanic_high_school &lt;- extract_attainment(attainment_raw, 7, 75, \"Hispanic\", 17)\nhispanic_bachelors &lt;- extract_attainment(attainment_raw, 77, 145, \"Hispanic\", 17)\n\nhigh_school_long &lt;- bind_rows(\n  white_high_school,\n  black_high_school,\n  asian_high_school,\n  hispanic_high_school\n) %&gt;%\n  rename(percent_high_school_or_more = percent)\n\nbachelors_long &lt;- bind_rows(\n  white_bachelors,\n  black_bachelors,\n  asian_bachelors,\n  hispanic_bachelors\n) %&gt;%\n  rename(percent_bachelors_or_more = percent)\n\nattainment &lt;- high_school_long %&gt;%\n  inner_join(\n    bachelors_long,\n    by = c(\"year\", \"race\", \"gender\")\n  ) %&gt;%\n  mutate(\n    percent_hs_or_more_below_bachelors =\n      percent_high_school_or_more - percent_bachelors_or_more\n  )"
+  },
+  {
+    "objectID": "data_management_v2.html#mean-annual-earnings-table-a-3",
+    "href": "data_management_v2.html#mean-annual-earnings-table-a-3",
+    "title": "Project 2: Data Management",
+    "section": "Mean annual earnings (Table A-3)",
+    "text": "Mean annual earnings (Table A-3)\n\nextract_earnings_group &lt;- function(data, group_label, race, gender) {\n  heading_row &lt;- which(data[[1]] == group_label)\n\n  rows_after_heading &lt;- (heading_row + 1):nrow(data)\n\n  next_heading &lt;- rows_after_heading[\n    is.na(as.numeric(as.character(data[[1]][rows_after_heading])))\n  ][1]\n\n  group_rows &lt;- (heading_row + 1):(next_heading - 1)\n\n  year_values &lt;- as.numeric(as.character(data[[1]][group_rows]))\n\n  tibble(\n    year = as.integer(round(year_values)),\n    high_school_earnings = as.numeric(data[[9]][group_rows]),\n    bachelors_earnings = as.numeric(data[[15]][group_rows]),\n    race = race,\n    gender = gender\n  ) %&gt;%\n    filter(!is.na(year))\n}\n\nearnings &lt;- bind_rows(\n  extract_earnings_group(earnings_raw, \"White Alone, Male\", \"White\", \"male\"),\n  extract_earnings_group(earnings_raw, \"White Alone, Female\", \"White\", \"female\"),\n  extract_earnings_group(earnings_raw, \"Black Alone, Male\", \"Black\", \"male\"),\n  extract_earnings_group(earnings_raw, \"Black Alone, Female\", \"Black\", \"female\"),\n  extract_earnings_group(earnings_raw, \"Asian Alone, Male\", \"Asian\", \"male\"),\n  extract_earnings_group(earnings_raw, \"Asian Alone, Female\", \"Asian\", \"female\"),\n  extract_earnings_group(earnings_raw, \"Hispanic (any race), Male\", \"Hispanic\", \"male\"),\n  extract_earnings_group(earnings_raw, \"Hispanic (any race), Female\", \"Hispanic\", \"female\")\n)\n\nearnings %&gt;%\n  count(year, race, gender) %&gt;%\n  filter(n &gt; 1)\n\n# A tibble: 0 × 4\n# ℹ 4 variables: year &lt;int&gt;, race &lt;chr&gt;, gender &lt;chr&gt;, n &lt;int&gt;"
+  },
+  {
+    "objectID": "data_management_v2.html#tuition-table-330.10",
+    "href": "data_management_v2.html#tuition-table-330.10",
+    "title": "Project 2: Data Management",
+    "section": "Tuition (Table 330.10)",
+    "text": "Tuition (Table 330.10)\n\ntuition &lt;- tuition_raw %&gt;%\n  slice(7:63) %&gt;%\n  mutate(\n    academic_year = as.character(.[[1]]),\n    tuition_cost = as.character(.[[5]])\n  ) %&gt;%\n  filter(!is.na(academic_year)) %&gt;%\n  mutate(\n    year = as.integer(str_extract(academic_year, \"\\\\d{4}\")) + 1,\n    tuition_cost = as.numeric(str_remove_all(tuition_cost, \"[$,]\"))\n  ) %&gt;%\n  filter(!is.na(year), !is.na(tuition_cost)) %&gt;%\n  select(year, tuition_cost) %&gt;%\n  distinct(year, .keep_all = TRUE)"
+  },
+  {
+    "objectID": "data_management_v2.html#inflation-adjustment-2024",
+    "href": "data_management_v2.html#inflation-adjustment-2024",
+    "title": "Project 2: Data Management",
+    "section": "Inflation adjustment (2024)",
+    "text": "Inflation adjustment (2024)\n\ncpi &lt;- read_csv(\n  \"https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCNS\",\n  show_col_types = FALSE\n) %&gt;%\n  rename(cpi = CPIAUCNS) %&gt;%\n  mutate(\n    year = as.integer(format(as.Date(observation_date), \"%Y\"))\n  ) %&gt;%\n  group_by(year) %&gt;%\n  summarise(cpi = mean(cpi, na.rm = TRUE))\n\ncpi_2024 &lt;- cpi %&gt;%\n  filter(year == 2024) %&gt;%\n  pull(cpi)"
+  },
+  {
+    "objectID": "data_management_v2.html#join",
+    "href": "data_management_v2.html#join",
+    "title": "Project 2: Data Management",
+    "section": "Join",
+    "text": "Join\n\nfinal_data &lt;- attainment %&gt;%\n  left_join(\n    earnings,\n    by = c(\"year\", \"race\", \"gender\")\n  ) %&gt;%\n  left_join(\n    tuition,\n    by = \"year\"\n  ) %&gt;%\n  left_join(\n    cpi,\n    by = \"year\"\n  ) %&gt;%\n  mutate(\n    bachelors_earnings_2024 = bachelors_earnings * cpi_2024 / cpi,\n    high_school_earnings_2024 = high_school_earnings * cpi_2024 / cpi,\n    tuition_cost_2024 = tuition_cost * cpi_2024 / cpi,\n    earnings_premium = bachelors_earnings - high_school_earnings,\n    earnings_premium_2024 = bachelors_earnings_2024 - high_school_earnings_2024,\n    percentage_premium = (earnings_premium / high_school_earnings) * 100\n  ) %&gt;%\n  select(\n    year,\n    race,\n    gender,\n    percent_high_school_or_more,\n    percent_bachelors_or_more,\n    percent_hs_or_more_below_bachelors,\n    high_school_earnings,\n    bachelors_earnings,\n    earnings_premium,\n    percentage_premium,\n    tuition_cost,\n    high_school_earnings_2024,\n    bachelors_earnings_2024,\n    earnings_premium_2024,\n    tuition_cost_2024\n  ) %&gt;%\n  arrange(year, race, gender)"
+  },
+  {
+    "objectID": "data_management_v2.html#export",
+    "href": "data_management_v2.html#export",
+    "title": "Project 2: Data Management",
+    "section": "Export",
+    "text": "Export\n\nglimpse(final_data)\n\nRows: 552\nColumns: 15\n$ year                               &lt;dbl&gt; 1940, 1940, 1940, 1940, 1940, 1940,…\n$ race                               &lt;chr&gt; \"Asian\", \"Asian\", \"Black\", \"Black\",…\n$ gender                             &lt;chr&gt; \"female\", \"male\", \"female\", \"male\",…\n$ percent_high_school_or_more        &lt;dbl&gt; NA, NA, 8.4, 6.9, NA, NA, 28.1, 24.…\n$ percent_bachelors_or_more          &lt;dbl&gt; NA, NA, 1.2, 1.4, NA, NA, 4.0, 5.9,…\n$ percent_hs_or_more_below_bachelors &lt;dbl&gt; NA, NA, 7.2, 5.5, NA, NA, 24.1, 18.…\n$ high_school_earnings               &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA,…\n$ bachelors_earnings                 &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA,…\n$ earnings_premium                   &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA,…\n$ percentage_premium                 &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA,…\n$ tuition_cost                       &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA,…\n$ high_school_earnings_2024          &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA,…\n$ bachelors_earnings_2024            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA,…\n$ earnings_premium_2024              &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA,…\n$ tuition_cost_2024                  &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA,…\n\nwrite.csv(final_data, \"data/final_data2.csv\", row.names = FALSE)"
+  },
+  {
+    "objectID": "data_management.html",
+    "href": "data_management.html",
+    "title": "Project 2: Data Management",
+    "section": "",
+    "text": "Year academic year mapped to ending calendar year (e.g., 2023-24 becomes 2024)\nRace includes White, Black, Asian, and Hispanic (any race)\nGender includes Male/Female\n\nNot all Year-Race-Gender keys have enough data; still included for visualization\n\nTuition uses current dollar tuition and required fees for all institutions"
+  },
+  {
+    "objectID": "data_management.html#notes",
+    "href": "data_management.html#notes",
+    "title": "Project 2: Data Management",
+    "section": "",
+    "text": "Year academic year mapped to ending calendar year (e.g., 2023-24 becomes 2024)\nRace includes White, Black, Asian, and Hispanic (any race)\nGender includes Male/Female\n\nNot all Year-Race-Gender keys have enough data; still included for visualization\n\nTuition uses current dollar tuition and required fees for all institutions"
+  },
+  {
+    "objectID": "data_management.html#packages",
+    "href": "data_management.html#packages",
+    "title": "Project 2: Data Management",
+    "section": "Packages",
+    "text": "Packages\n\nlibrary(tidyverse)\nlibrary(readxl)"
+  },
+  {
+    "objectID": "data_management.html#import",
+    "href": "data_management.html#import",
+    "title": "Project 2: Data Management",
+    "section": "Import",
+    "text": "Import\n\nattainment_raw &lt;- read_excel(\"data/hst_attain02.xlsx\", col_names = FALSE)\nearnings_raw &lt;- read_excel(\"data/hst_attain03.xlsx\", col_names = FALSE)\ntuition_raw &lt;- read_excel(\"data/tabn330.10.xlsx\", col_names = FALSE)"
+  },
+  {
+    "objectID": "data_management.html#educational-attainment-table-a-2",
+    "href": "data_management.html#educational-attainment-table-a-2",
+    "title": "Project 2: Data Management",
+    "section": "Educational attainment (Table A-2)",
+    "text": "Educational attainment (Table A-2)\n\nextract_attainment &lt;- function(data, first_row, last_row, race, first_col) {\n  data %&gt;%\n    slice(first_row:last_row) %&gt;%\n    mutate(\n      year = as.integer(as.numeric(unlist(.[[1]]))),\n      male = as.numeric(unlist(.[[first_col + 1]])),\n      female = as.numeric(unlist(.[[first_col + 2]]))\n    ) %&gt;%\n    select(year, male, female) %&gt;%\n    filter(!is.na(year)) %&gt;%\n    pivot_longer(\n      cols = c(male, female),\n      names_to = \"gender\",\n      values_to = \"percent\"\n    ) %&gt;%\n    mutate(race = race)\n}\n\nwhite_high_school &lt;- extract_attainment(attainment_raw, 7, 75, \"White\", 5)\nwhite_bachelors &lt;- extract_attainment(attainment_raw, 77, 145, \"White\", 5)\n\nblack_high_school &lt;- extract_attainment(attainment_raw, 7, 75, \"Black\", 11)\nblack_bachelors &lt;- extract_attainment(attainment_raw, 77, 145, \"Black\", 11)\n\nasian_high_school &lt;- extract_attainment(attainment_raw, 7, 75, \"Asian\", 14)\nasian_bachelors &lt;- extract_attainment(attainment_raw, 77, 145, \"Asian\", 14)\n\nhispanic_high_school &lt;- extract_attainment(attainment_raw, 7, 75, \"Hispanic\", 17)\nhispanic_bachelors &lt;- extract_attainment(attainment_raw, 77, 145, \"Hispanic\", 17)\n\nhigh_school_long &lt;- bind_rows(\n  white_high_school,\n  black_high_school,\n  asian_high_school,\n  hispanic_high_school\n) %&gt;%\n  rename(percent_high_school_or_more = percent)\n\nbachelors_long &lt;- bind_rows(\n  white_bachelors,\n  black_bachelors,\n  asian_bachelors,\n  hispanic_bachelors\n) %&gt;%\n  rename(percent_bachelors_or_more = percent)\n\nattainment &lt;- high_school_long %&gt;%\n  inner_join(\n    bachelors_long,\n    by = c(\"year\", \"race\", \"gender\")\n  ) %&gt;%\n  mutate(\n    percent_high_school_only =\n      percent_high_school_or_more - percent_bachelors_or_more\n  )"
+  },
+  {
+    "objectID": "data_management.html#mean-annual-earnings-table-a-3",
+    "href": "data_management.html#mean-annual-earnings-table-a-3",
+    "title": "Project 2: Data Management",
+    "section": "Mean annual earnings (Table A-3)",
+    "text": "Mean annual earnings (Table A-3)\n\nextract_earnings_group &lt;- function(data, group_label, race, gender) {\n  heading_row &lt;- which(data[[1]] == group_label)\n\n  rows_after_heading &lt;- (heading_row + 1):nrow(data)\n\n  next_heading &lt;- rows_after_heading[\n    is.na(as.numeric(as.character(data[[1]][rows_after_heading])))\n  ][1]\n\n  group_rows &lt;- (heading_row + 1):(next_heading - 1)\n\n  year_values &lt;- as.numeric(as.character(data[[1]][group_rows]))\n\n  tibble(\n    year = as.integer(round(year_values)),\n    mean_annual_earnings = as.numeric(data[[3]][group_rows]),\n    race = race,\n    gender = gender\n  ) %&gt;%\n    filter(!is.na(year))\n}\n\nearnings &lt;- bind_rows(\n  extract_earnings_group(earnings_raw, \"White Alone, Male\", \"White\", \"male\"),\n  extract_earnings_group(earnings_raw, \"White Alone, Female\", \"White\", \"female\"),\n  extract_earnings_group(earnings_raw, \"Black Alone, Male\", \"Black\", \"male\"),\n  extract_earnings_group(earnings_raw, \"Black Alone, Female\", \"Black\", \"female\"),\n  extract_earnings_group(earnings_raw, \"Asian Alone, Male\", \"Asian\", \"male\"),\n  extract_earnings_group(earnings_raw, \"Asian Alone, Female\", \"Asian\", \"female\"),\n  extract_earnings_group(earnings_raw, \"Hispanic (any race), Male\", \"Hispanic\", \"male\"),\n  extract_earnings_group(earnings_raw, \"Hispanic (any race), Female\", \"Hispanic\", \"female\")\n)\n\nearnings %&gt;%\n  count(year, race, gender) %&gt;%\n  filter(n &gt; 1)\n\n# A tibble: 0 × 4\n# ℹ 4 variables: year &lt;int&gt;, race &lt;chr&gt;, gender &lt;chr&gt;, n &lt;int&gt;"
+  },
+  {
+    "objectID": "data_management.html#tuition-table-330.10",
+    "href": "data_management.html#tuition-table-330.10",
+    "title": "Project 2: Data Management",
+    "section": "Tuition (Table 330.10)",
+    "text": "Tuition (Table 330.10)\n\ntuition &lt;- tuition_raw %&gt;%\n  slice(7:63) %&gt;%\n  mutate(\n    academic_year = as.character(.[[1]]),\n    tuition_cost = as.character(.[[5]])\n  ) %&gt;%\n  filter(!is.na(academic_year)) %&gt;%\n  mutate(\n    year = as.integer(str_extract(academic_year, \"^\\\\d{4}\")) + 1,\n    tuition_cost = as.numeric(str_remove_all(tuition_cost, \"[$,]\"))\n  ) %&gt;%\n  filter(!is.na(year), !is.na(tuition_cost)) %&gt;%\n  select(year, tuition_cost) %&gt;%\n  distinct(year, .keep_all = TRUE)"
+  },
+  {
+    "objectID": "data_management.html#join",
+    "href": "data_management.html#join",
+    "title": "Project 2: Data Management",
+    "section": "Join",
+    "text": "Join\n\nfinal_data &lt;- attainment %&gt;%\n  inner_join(\n    earnings,\n    by = c(\"year\", \"race\", \"gender\")\n  ) %&gt;%\n  inner_join(\n    tuition,\n    by = \"year\"\n  ) %&gt;%\n  mutate(\n    earnings_minus_tuition =\n      mean_annual_earnings - tuition_cost\n  ) %&gt;%\n  select(\n    year,\n    race,\n    gender,\n    percent_high_school_or_more,\n    percent_bachelors_or_more,\n    percent_high_school_only,\n    mean_annual_earnings,\n    tuition_cost,\n    earnings_minus_tuition\n  ) %&gt;%\n  arrange(year, race, gender)"
+  },
+  {
+    "objectID": "data_management.html#export",
+    "href": "data_management.html#export",
+    "title": "Project 2: Data Management",
+    "section": "Export",
+    "text": "Export\n\nglimpse(final_data)\n\nRows: 275\nColumns: 9\n$ year                        &lt;dbl&gt; 1976, 1976, 1976, 1976, 1976, 1977, 1977, …\n$ race                        &lt;chr&gt; \"Black\", \"Hispanic\", \"Hispanic\", \"White\", …\n$ gender                      &lt;chr&gt; \"male\", \"female\", \"male\", \"female\", \"male\"…\n$ percent_high_school_or_more &lt;dbl&gt; 42.3, 37.3, 41.4, 65.5, 66.7, 45.6, 37.2, …\n$ percent_bachelors_or_more   &lt;dbl&gt; 6.3, 4.0, 8.6, 11.6, 19.6, 7.0, 4.4, 8.1, …\n$ percent_high_school_only    &lt;dbl&gt; 36.0, 33.3, 32.8, 53.9, 47.1, 38.6, 32.8, …\n$ mean_annual_earnings        &lt;dbl&gt; 7991, 4548, 8787, 5383, 12340, 8710, 4964,…\n$ tuition_cost                &lt;dbl&gt; 829, 829, 829, 829, 829, 924, 924, 924, 92…\n$ earnings_minus_tuition      &lt;dbl&gt; 7162, 3719, 7958, 4554, 11511, 7786, 4040,…\n\nwrite.csv(final_data, \"data/final_data.csv\", row.names = FALSE)"
+  },
+  {
+    "objectID": "presentation2.html",
+    "href": "presentation2.html",
+    "title": "Project 2: The Value of a Bachelor’s Degree",
+    "section": "",
+    "text": "College enrollment and degree attainment in the United States have increased over the past several decades. However, with this increase also comes an increase in the cost of said enrollment. This raises questions about whether a college degree provides a clear economic benefit or if the financial burden of attending college has made it more of a gamble.\nResearch question: Has the financial value of a bachelor’s degree changed over time, and how does that change differ by race and gender?"
+  },
+  {
+    "objectID": "presentation2.html#the-problem",
+    "href": "presentation2.html#the-problem",
+    "title": "Project 2: The Value of a Bachelor’s Degree",
+    "section": "",
+    "text": "College enrollment and degree attainment in the United States have increased over the past several decades. However, with this increase also comes an increase in the cost of said enrollment. This raises questions about whether a college degree provides a clear economic benefit or if the financial burden of attending college has made it more of a gamble.\nResearch question: Has the financial value of a bachelor’s degree changed over time, and how does that change differ by race and gender?"
+  },
+  {
+    "objectID": "presentation2.html#data-and-approach",
+    "href": "presentation2.html#data-and-approach",
+    "title": "Project 2: The Value of a Bachelor’s Degree",
+    "section": "Data and approach",
+    "text": "Data and approach\nSources:\n\nU.S. Census Bureau educational attainment data (Table A-2).\nU.S. Census Bureau earnings data (Table A-3).\nNCES undergraduate tuition and required fees (Table 330.10).\n\nMain measure is the earnings premium:\n\\[\n\\text{Earnings Premium} =\n\\text{Bachelor's Earnings} - \\text{High School Earnings}\n\\]\nEarnings are adjusted for inflation to 2024 dollars. Percentage premium is also calculated to compare relative earnings advantage between groups."
+  },
+  {
+    "objectID": "presentation2.html#data-prep",
+    "href": "presentation2.html#data-prep",
+    "title": "Project 2: The Value of a Bachelor’s Degree",
+    "section": "Data Prep",
+    "text": "Data Prep"
+  },
+  {
+    "objectID": "presentation2.html#college-costs-vs.-earnings-advantage",
+    "href": "presentation2.html#college-costs-vs.-earnings-advantage",
+    "title": "Project 2: The Value of a Bachelor’s Degree",
+    "section": "College costs vs. Earnings advantage",
+    "text": "College costs vs. Earnings advantage\nHow have college costs changed relative to the additional earnings associated with a bachelor’s degree?"
+  },
+  {
+    "objectID": "presentation2.html#how-bachelors-earnings-premium-changed",
+    "href": "presentation2.html#how-bachelors-earnings-premium-changed",
+    "title": "Project 2: The Value of a Bachelor’s Degree",
+    "section": "How Bachelors’ earnings premium changed",
+    "text": "How Bachelors’ earnings premium changed"
+  },
+  {
+    "objectID": "presentation2.html#lag-models",
+    "href": "presentation2.html#lag-models",
+    "title": "Project 2: The Value of a Bachelor’s Degree",
+    "section": "Lag Models",
+    "text": "Lag Models\nA lag model is fitted for each race/gender group. The model estimates the yearly trend in the inflation-adjusted earnings premium while accounting for the previous year’s premium.\n\n\n# A tibble: 6 × 5\n# Groups:   race, gender [6]\n  race     gender estimate std.error p.value\n  &lt;chr&gt;    &lt;chr&gt;     &lt;dbl&gt;     &lt;dbl&gt;   &lt;dbl&gt;\n1 Black    female    127.       53.0 0.0208 \n2 Black    male      228.       69.9 0.00213\n3 Hispanic female    186.       55.3 0.00152\n4 Hispanic male      208.       66.4 0.00298\n5 White    female    128.       52.4 0.0186 \n6 White    male       67.4      54.3 0.221"
+  },
+  {
+    "objectID": "presentation2.html#estimated-annual-trend-by-race-and-gender",
+    "href": "presentation2.html#estimated-annual-trend-by-race-and-gender",
+    "title": "Project 2: The Value of a Bachelor’s Degree",
+    "section": "Estimated annual trend by race and gender",
+    "text": "Estimated annual trend by race and gender\nPositive values indicate an increasing premium; negative values indicate a decreasing premium."
+  },
+  {
+    "objectID": "presentation2.html#recommendation",
+    "href": "presentation2.html#recommendation",
+    "title": "Project 2: The Value of a Bachelor’s Degree",
+    "section": "Recommendation",
+    "text": "Recommendation\nTo my surprise, the margin for the bachelor’s earnings premium was positive for all demographics and generally increased overtime. However, cost of attending college has still risen substantially, making higher education less accessible despite the positive earnings premium.\nConsider the distinction between the financial benefits of earning a bachelor’s degree and the affordability of obtaining one. Institutions and policymakers should consider both earnings differences across demographic groups and rising college costs when evaluating affordability and directing financial support."
+  },
+  {
+    "objectID": "presentation2.html#limitations",
+    "href": "presentation2.html#limitations",
+    "title": "Project 2: The Value of a Bachelor’s Degree",
+    "section": "Limitations",
+    "text": "Limitations\n\nAnnual mean earnings ≠ lifetime earnings\nAnalysis does not account for student debt, time spent in college, or individual college costs\nDifferences in occupations and other factors may influence earnings"
+  }
+]
