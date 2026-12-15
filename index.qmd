@@ -1,7 +1,3 @@
 ---
-title: "DATA385 Website"
+title: "Project 2 - rawenslaff"
 ---
-
-The website example I chose was the [Clickable Weather Forecast Map](https://cscheid.github.io/quarto-dashboard-ojs-examples/weather.html) Observable. 
-
-I thought this could be a good template for representing clusters of public transportation data on a map.
